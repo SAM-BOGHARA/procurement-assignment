@@ -1,0 +1,122 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Enums for type safety
+enum RfpStatus {
+  DRAFT
+  AWAITING_RESPONSES
+  UNDER_REVIEW
+  AWARDED
+  CLOSED
+}
+
+enum ProposalStatus {
+  PENDING
+  REVIEWED
+  SELECTED
+  REJECTED
+}
+
+enum Currency {
+  USD
+  EUR
+  GBP
+  INR
+  JPY
+  AUD
+  CAD
+}
+
+model Rfp {
+  id             String    @id @default(cuid())
+  title          String
+  descriptionRaw String    @db.Text
+  structuredJson Json?
+  lineItems      Json?
+
+  budget         Float?
+  currency       Currency  @default(USD)
+  deliveryDays   Int?
+  paymentTerms   String?
+  warrantyMonths Int?
+  extras         Json?
+
+  status         RfpStatus @default(DRAFT)
+  proposals      Proposal[]
+  
+  // Cached AI comparison results
+  comparisonAnalysis   String?  @db.Text
+  comparisonData       Json?
+  recommendedVendorId  String?
+  comparisonGeneratedAt DateTime?
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Indexes for common queries
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+}
+
+model Vendor {
+  id           String     @id @default(cuid())
+  name         String
+  contactName  String?
+  email        String     @unique
+  phone        String?
+  address      String?
+  notes        String?
+  extras       Json?
+
+  proposals    Proposal[]
+
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  // Indexes for common queries
+  @@index([email])
+  @@index([name])
+}
+
+model Proposal {
+  id               String         @id @default(cuid())
+  rfpId            String
+  vendorId         String
+  rfp              Rfp            @relation(fields: [rfpId], references: [id], onDelete: Cascade)
+  vendor           Vendor         @relation(fields: [vendorId], references: [id])
+
+  emailMessageId   String?
+  rawEmailBody     String?        @db.Text
+  parsedJson       Json?
+  lineItems        Json?
+
+  totalPrice       Float?
+  currency         Currency?
+  deliveryDays     Int?
+  paymentTerms     String?
+  warrantyMonths   Int?
+  completenessScore Float?
+  aiScore          Float?
+  aiReason         String?        @db.Text
+  extras           Json?
+
+  status           ProposalStatus @default(PENDING)
+  receivedAt       DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@unique([rfpId, vendorId])
+  // Indexes for common queries
+  @@index([rfpId])
+  @@index([vendorId])
+  @@index([status])
+  @@index([rfpId, status])
+  @@index([aiScore(sort: Desc)])
+}
